@@ -1,0 +1,317 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>모바일 메모리 카드 게임</title>
+    <style>
+        * {
+            box-sizing: border-box;
+            user-select: none;
+            -webkit-user-select: none;
+            touch-action: manipulation;
+        }
+
+        body {
+            margin: 0;
+            padding: 8px;
+            background-color: #f0f4f8;
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            min-height: 100vh;
+        }
+
+        header {
+            width: 100%;
+            max-width: 500px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding: 8px 12px;
+            background: #ffffff;
+            border-radius: 12px;
+            box-shadow: 0 4px 6px rgba(0,0,0,0.05);
+            margin-bottom: 8px;
+        }
+
+        .level-badge {
+            background-color: #ff6b6b;
+            color: white;
+            padding: 4px 10px;
+            border-radius: 20px;
+            font-weight: bold;
+            font-size: 13px;
+        }
+
+        .stats {
+            font-size: 13px;
+            color: #555;
+            font-weight: 600;
+        }
+
+        .board {
+            width: 100%;
+            max-width: 500px;
+            display: grid;
+            gap: 4px;
+            perspective: 1000px;
+            flex-grow: 1;
+            align-content: center;
+        }
+
+        /* 그리드 열(Column) 동적 설정 */
+        .board.cols-4 { grid-template-columns: repeat(4, 1fr); }
+        .board.cols-5 { grid-template-columns: repeat(5, 1fr); }
+        .board.cols-6 { grid-template-columns: repeat(6, 1fr); }
+        .board.cols-7 { grid-template-columns: repeat(7, 1fr); }
+        .board.cols-8 { grid-template-columns: repeat(8, 1fr); }
+
+        .card {
+            background-color: transparent;
+            aspect-ratio: 3/4;
+            cursor: pointer;
+        }
+
+        .card-inner {
+            position: relative;
+            width: 100%;
+            height: 100%;
+            text-align: center;
+            transition: transform 0.4s ease-in-out;
+            transform-style: preserve-3d;
+            border-radius: 8px;
+            box-shadow: 0 2px 4px rgba(0,0,0,0.08);
+        }
+
+        .card.flipped .card-inner {
+            transform: rotateY(180deg);
+        }
+
+        .card-front, .card-back {
+            position: absolute;
+            width: 100%;
+            height: 100%;
+            -webkit-backface-visibility: hidden;
+            backface-visibility: hidden;
+            border-radius: 8px;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            overflow: hidden;
+        }
+
+        /* 카드 뒷면 디자인 */
+        .card-back {
+            background: linear-gradient(135deg, #ff9a9e, #fecfef);
+            color: white;
+            font-size: 18px;
+            font-weight: bold;
+        }
+
+        /* 카드 앞면 (그림 크기를 카드 높이의 85%로 극대화) */
+        .card-front {
+            background-color: #ffffff;
+            transform: rotateY(180deg);
+            font-size: 85cqh;
+            font-size: clamp(26px, 9vw, 54px);
+            border: 1px solid #ffe3e3;
+            container-type: size;
+            line-height: 1;
+        }
+
+        .modal {
+            display: none;
+            position: fixed;
+            top: 0; left: 0; right: 0; bottom: 0;
+            background: rgba(0,0,0,0.6);
+            justify-content: center;
+            align-items: center;
+            z-index: 10;
+        }
+
+        .modal-content {
+            background: white;
+            padding: 25px;
+            border-radius: 16px;
+            text-align: center;
+            width: 80%;
+            max-width: 320px;
+            box-shadow: 0 10px 25px rgba(0,0,0,0.2);
+        }
+
+        .btn {
+            background-color: #ff6b6b;
+            color: white;
+            border: none;
+            padding: 12px 24px;
+            border-radius: 8px;
+            font-size: 16px;
+            font-weight: bold;
+            margin-top: 15px;
+            cursor: pointer;
+            width: 100%;
+        }
+
+        .btn:active {
+            background-color: #ee5253;
+        }
+    </style>
+</head>
+<body>
+
+    <header>
+        <div class="level-badge" id="levelDisplay">STAGE 1</div>
+        <div class="stats">시도 횟수: <span id="moves">0</span></div>
+    </header>
+
+    <div class="board" id="board"></div>
+
+    <div class="modal" id="modal">
+        <div class="modal-content">
+            <h2 id="modalTitle">단계 완료! 🎉</h2>
+            <p id="modalDesc">잘하셨습니다!</p>
+            <button class="btn" id="nextBtn" onclick="nextStage()">다음 단계로</button>
+        </div>
+    </div>
+
+    <script>
+        const EMOJI_SETS = {
+            animals: ['🐱', '🐰', '🐻', '🐼', '🦊', '🐥', '🦄', '🐶', '🐨', '🐯'],
+            fruits: ['🍓', '🍌', '🍎', '🍇', '🥑', '🍑', '🍒', '🍋', '🍍', '🍉'],
+            cuteItems: ['🌸', '🎈', '🧸', '⭐', '🍦', '🍩', '🎁', '🎀', '🍬', '🎨', '🚀', '🚗', '🐬', '🐙', '⛵'],
+            mix: [
+                '🐱', '🐰', '🐻', '🐼', '🦊', '🐥', '🦄', '🐶', '🐨', '🐯',
+                '🍓', '🍌', '🍎', '🍇', '🥑', '🍑', '🍒', '🍋', '🍍', '🍉',
+                '🌸', '🎈', '🧸', '⭐', '🍦', '🍩', '🎁', '🎀'
+            ]
+        };
+
+        const STAGES = [
+            { level: 1, name: "귀여운 동물", rows: 3, cols: 4, cards: 12, emojis: EMOJI_SETS.animals },
+            { level: 2, name: "달콤한 과일", rows: 4, cols: 5, cards: 20, emojis: EMOJI_SETS.fruits },
+            { level: 3, name: "아기자기 소품", rows: 5, cols: 6, cards: 30, emojis: EMOJI_SETS.cuteItems },
+            { level: 4, name: "모험 컬렉션", rows: 6, cols: 7, cards: 42, emojis: EMOJI_SETS.mix },
+            { level: 5, name: "마스터 모드", rows: 7, cols: 8, cards: 56, emojis: EMOJI_SETS.mix }
+        ];
+
+        let currentStageIndex = 0;
+        let flippedCards = [];
+        let matchedPairs = 0;
+        let moves = 0;
+        let isLock = false;
+
+        const board = document.getElementById('board');
+        const levelDisplay = document.getElementById('levelDisplay');
+        const movesDisplay = document.getElementById('moves');
+        const modal = document.getElementById('modal');
+
+        function initGame() {
+            const stage = STAGES[currentStageIndex];
+            matchedPairs = 0;
+            moves = 0;
+            flippedCards = [];
+            isLock = false;
+
+            movesDisplay.innerText = moves;
+            levelDisplay.innerText = `STAGE ${stage.level} : ${stage.name}`;
+
+            board.className = `board cols-${stage.cols}`;
+            board.innerHTML = '';
+
+            const pairCount = stage.cards / 2;
+            const selectedEmojis = stage.emojis.slice(0, pairCount);
+            const deck = [...selectedEmojis, ...selectedEmojis];
+            shuffle(deck);
+
+            deck.forEach((symbol) => {
+                const card = document.createElement('div');
+                card.classList.add('card');
+                card.dataset.symbol = symbol;
+
+                card.innerHTML = `
+                    <div class="card-inner">
+                        <div class="card-back">?</div>
+                        <div class="card-front">${symbol}</div>
+                    </div>
+                `;
+
+                card.addEventListener('click', () => flipCard(card));
+                board.appendChild(card);
+            });
+        }
+
+        function shuffle(array) {
+            array.sort(() => Math.random() - 0.5);
+        }
+
+        function flipCard(card) {
+            if (isLock || card.classList.contains('flipped') || flippedCards.includes(card)) {
+                return;
+            }
+
+            card.classList.add('flipped');
+            flippedCards.push(card);
+
+            if (flippedCards.length === 2) {
+                moves++;
+                movesDisplay.innerText = moves;
+                checkMatch();
+            }
+        }
+
+        function checkMatch() {
+            const [card1, card2] = flippedCards;
+            const isMatch = card1.dataset.symbol === card2.dataset.symbol;
+
+            if (isMatch) {
+                matchedPairs++;
+                flippedCards = [];
+                
+                const stage = STAGES[currentStageIndex];
+                if (matchedPairs === stage.cards / 2) {
+                    setTimeout(showStageComplete, 500);
+                }
+            } else {
+                isLock = true;
+                setTimeout(() => {
+                    card1.classList.remove('flipped');
+                    card2.classList.remove('flipped');
+                    flippedCards = [];
+                    isLock = false;
+                }, 800);
+            }
+        }
+
+        function showStageComplete() {
+            modal.style.display = 'flex';
+            const modalTitle = document.getElementById('modalTitle');
+            const modalDesc = document.getElementById('modalDesc');
+            const nextBtn = document.getElementById('nextBtn');
+
+            if (currentStageIndex < STAGES.length - 1) {
+                modalTitle.innerText = `STAGE ${STAGES[currentStageIndex].level} 클리어! 🎉`;
+                modalDesc.innerText = `${moves}번의 시도 끝에 정답을 모두 찾았습니다.`;
+                nextBtn.innerText = '다음 단계로';
+            } else {
+                modalTitle.innerText = `최종 클리어! 🏆`;
+                modalDesc.innerText = `축하합니다! 모든 단계를 만점으로 통과하셨습니다!`;
+                nextBtn.innerText = '처음부터 다시하기';
+            }
+        }
+
+        function nextStage() {
+            modal.style.display = 'none';
+            if (currentStageIndex < STAGES.length - 1) {
+                currentStageIndex++;
+            } else {
+                currentStageIndex = 0;
+            }
+            initGame();
+        }
+
+        initGame();
+    </script>
+</body>
+</html>
